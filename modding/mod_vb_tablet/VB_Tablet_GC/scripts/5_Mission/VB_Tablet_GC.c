@@ -156,12 +156,18 @@ modded class INT_GC_Window
 		PaintChannel(INT_GC_UI.Settings().Channel);
 	}
 
+	// С 2026-12-08 у чата есть адресат «Ответить лично»: надпись «◆ ЛС → НИК» встаёт справа от «Рядом», на место
+	// вкладки клана. Пока адресат выбран, вкладки клана нет, вкладки чата приглушены (их рисует сам чат).
 	override void PaintChannel(int channel)
 	{
 		super.PaintChannel(channel);
 		if (!m_VbgBox)
 			return;
-		bool clan = VB_TabletGC.IsActive();
+		bool pm = m_PmTo != "";
+		m_VbgBox.Show(!pm);
+		if (m_VbgHit)
+			m_VbgHit.Show(!pm);
+		bool clan = VB_TabletGC.IsActive() && !pm;
 		if (clan)
 		{
 			PaintTab(m_ChanGlobalText, m_ChanGlobalMark, false);
@@ -183,7 +189,7 @@ modded class INT_GC_Window
 	override void UpdatePlaceholder(int channel)
 	{
 		super.UpdatePlaceholder(channel);
-		if (!m_Placeholder || !m_VbgBox || !VB_TabletGC.IsActive())
+		if (!m_Placeholder || !m_VbgBox || !VB_TabletGC.IsActive() || m_PmTo != "")
 			return;
 		m_Placeholder.SetText(Widget.TranslateString("#STR_VB_TAB_GC_PH"));
 		RefreshPlaceholder();
@@ -226,6 +232,12 @@ modded class INT_GC_ChatMenu
 		}
 		if (!VB_TabletGC.CanUse() || !m_Win || !m_Win.m_VbgBox)
 			return;
+		// Как и вкладки чата: выбор канала сбрасывает адресата «Ответить лично».
+		if (m_PmTo != "")
+		{
+			m_PmTo = "";
+			m_Win.SetPmTarget("");
+		}
 		if (m_Channel == channel)
 		{
 			FocusEdit();
@@ -267,7 +279,8 @@ modded class INT_GC_ChatMenu
 			return;
 		}
 		float now = GetGame().GetTickTime();
-		string text = m_Win.m_Edit.GetText();
+		// С 2026-12-08 поле ввода многострочное: текст только через InputText() / SetInputText().
+		string text = m_Win.InputText();
 		if (now - m_OpenedAt < OPEN_GUARD && text == "")
 			return;
 		text.TrimInPlace();
@@ -277,8 +290,9 @@ modded class INT_GC_ChatMenu
 			RequestClose();
 			return;
 		}
-		// Команда: чат сам решит, куда её. Остальное в клан, а не в глобальный канал.
-		if (VB_TabletGC.IsChatCommand(text))
+		// Команда: чат сам решит, куда её. Выбран адресат «Ответить лично»: это ЛС, префикс /pm добавит чат.
+		// Остальное в клан, а не в глобальный канал.
+		if (VB_TabletGC.IsChatCommand(text) || m_PmTo != "")
 		{
 			m_Channel = INT_GC_Const.CH_GLOBAL;
 			super.Submit();
@@ -292,7 +306,7 @@ modded class INT_GC_ChatMenu
 			FocusEdit();
 			return;
 		}
-		m_Win.m_Edit.SetText("");
+		m_Win.SetInputText("");
 		s_Draft = "";
 		m_Recall = -1;
 		UpdateCounter();
